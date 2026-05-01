@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>My Tickets — EventHub</title>
+<link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+<header class="navbar">
+    <a href="/index.html" class="brand">🎟️ EventHub</a>
+    <nav id="main-nav"></nav>
+</header>
+
+<div class="container">
+    <h1 class="page-title">🎫 My Tickets</h1>
+    <p class="page-subtitle">All your event registrations, QR tickets and certificates.</p>
+    <div id="list">
+        <div class="loader"><div class="spinner"></div>Loading…</div>
+    </div>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="qrModal">
+    <div class="modal qr-display">
+        <h3>🎫 Entry Ticket</h3>
+        <img id="qrImg" alt="QR" />
+        <div class="ticket-code" id="ticketCode"></div>
+        <div class="modal-actions">
+            <button class="btn btn-outline" onclick="document.getElementById('qrModal').classList.remove('active')">Close</button>
+        </div>
+    </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+requireAuth();
+async function load() {
+    try {
+        const list = await api('/registrations/me/list');
+        if (!list.length) {
+            document.getElementById('list').innerHTML = `
+                <div class="alert alert-info">You haven't registered for any events yet.
+                <a href="/pages/events.html">Browse events →</a></div>`;
+            return;
+        }
+        document.getElementById('list').innerHTML = list.map(r => `
+            <div class="event-card" style="margin-bottom:16px;flex-direction:row;">
+                <div class="event-banner ${r.category}" style="width:140px;height:auto;font-size:48px;">${categoryIcon(r.category)}</div>
+                <div class="event-body" style="flex:1;">
+                    <h3 class="event-title">${r.title}</h3>
+                    <div class="event-meta">
+                        <div>📅 ${formatDate(r.start_time)}</div>
+                        <div>📍 ${r.venue}</div>
+                        <div>🎟️ <code>${r.ticket_code}</code>
+                            ${r.checked_in
+                              ? '<span class="badge badge-success">✓ Checked in</span>'
+                              : '<span class="badge badge-info">Not yet attended</span>'}
+                        </div>
+                    </div>
+                    <div class="event-actions">
+                        <button class="btn btn-primary btn-sm" onclick="showQR(${r.id})">Show QR</button>
+                        <button class="btn btn-accent btn-sm" onclick="downloadCert(${r.id})"
+                            ${!r.checked_in ? 'disabled title="Available after check-in"' : ''}>
+                            🏆 Certificate
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    } catch (e) {
+        document.getElementById('list').innerHTML = `<p style="color:var(--danger);">${e.message}</p>`;
+    }
+}
+
+async function showQR(regId) {
+    try {
+        const r = await api(`/registrations/${regId}/qr`);
+        document.getElementById('qrImg').src = r.qr;
+        document.getElementById('ticketCode').textContent = r.ticket_code;
+        document.getElementById('qrModal').classList.add('active');
+    } catch (e) { alert(e.message); }
+}
+
+async function downloadCert(regId) {
+    const res = await fetch(`/api/registrations/${regId}/certificate`, {
+        headers: { Authorization: `Bearer ${Auth.token()}` }
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'Could not download certificate');
+        return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `certificate-${regId}.pdf`; a.click();
+    URL.revokeObjectURL(url);
+}
+
+load();
+</script>
+</body>
+</html>

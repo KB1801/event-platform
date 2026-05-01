@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin Dashboard — EventHub</title>
+<link rel="stylesheet" href="/css/style.css" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<header class="navbar">
+    <a href="/index.html" class="brand">🎟️ EventHub</a>
+    <nav id="main-nav"></nav>
+</header>
+
+<div class="container">
+    <h1 class="page-title">📊 Admin Dashboard</h1>
+    <p class="page-subtitle">Manage events, view analytics, and schedule reminders.</p>
+
+    <div id="alert"></div>
+
+    <div class="section">
+        <h2>Overview</h2>
+        <div class="stat-grid" id="kpis"></div>
+    </div>
+
+    <div class="section" style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+        <div style="background:#fff;padding:20px;border-radius:10px;box-shadow:var(--shadow);">
+            <h3 style="color:var(--primary);margin-bottom:14px;">📈 Registrations (Last 14 days)</h3>
+            <canvas id="trendChart"></canvas>
+        </div>
+        <div style="background:#fff;padding:20px;border-radius:10px;box-shadow:var(--shadow);">
+            <h3 style="color:var(--primary);margin-bottom:14px;">🥧 Events by Category</h3>
+            <canvas id="categoryChart"></canvas>
+        </div>
+    </div>
+
+    <div class="section" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <h2>📅 Manage Events</h2>
+        <button class="btn btn-primary" onclick="openEventModal()">+ Create Event</button>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Title</th><th>Category</th><th>Date</th><th>Capacity</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="eventsBody"></tbody>
+        </table>
+    </div>
+
+    <div class="section">
+        <h2>🔔 Reminders</h2>
+        <button class="btn btn-accent" onclick="openReminderModal()">+ Schedule Reminder</button>
+        <div class="table-wrap" style="margin-top:14px;">
+            <table>
+                <thead><tr><th>Event</th><th>Remind At</th><th>Status</th><th>Message</th><th></th></tr></thead>
+                <tbody id="remindersBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>🏆 Top Events</h2>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Event</th><th>Registered</th><th>Attended</th><th>Capacity</th><th>Fill %</th></tr></thead>
+                <tbody id="topBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>🕒 Recent Registrations</h2>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>User</th><th>Email</th><th>Event</th><th>Ticket</th><th>Status</th><th>Time</th></tr></thead>
+                <tbody id="recentBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Event Modal -->
+<div class="modal-overlay" id="eventModal">
+    <div class="modal">
+        <h3 id="eventModalTitle">Create Event</h3>
+        <form id="eventForm">
+            <input type="hidden" id="ev_id" />
+            <div class="form-group"><label>Title</label><input id="ev_title" required /></div>
+            <div class="form-group"><label>Description</label><textarea id="ev_desc" rows="3"></textarea></div>
+            <div class="form-group"><label>Category</label>
+                <select id="ev_cat">
+                    <option value="fest">Fest</option>
+                    <option value="workshop">Workshop</option>
+                    <option value="hackathon">Hackathon</option>
+                    <option value="seminar">Seminar</option>
+                </select>
+            </div>
+            <div class="form-group"><label>Venue</label><input id="ev_venue" /></div>
+            <div class="form-group"><label>Start Time</label><input type="datetime-local" id="ev_start" required /></div>
+            <div class="form-group"><label>End Time</label><input type="datetime-local" id="ev_end" /></div>
+            <div class="form-group"><label>Capacity</label><input type="number" id="ev_cap" value="100" /></div>
+            <div class="form-group"><label>Organizer</label><input id="ev_org" /></div>
+            <div class="form-group"><label>Status</label>
+                <select id="ev_status"><option value="open">Open</option><option value="closed">Closed</option><option value="cancelled">Cancelled</option></select>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-outline" onclick="closeModal('eventModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Reminder Modal -->
+<div class="modal-overlay" id="reminderModal">
+    <div class="modal">
+        <h3>Schedule Reminder</h3>
+        <form id="reminderForm">
+            <div class="form-group"><label>Event</label><select id="rm_event" required></select></div>
+            <div class="form-group"><label>Remind At</label><input type="datetime-local" id="rm_when" required /></div>
+            <div class="form-group"><label>Custom Message (optional)</label><textarea id="rm_msg" rows="3"></textarea></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-outline" onclick="closeModal('reminderModal')">Cancel</button>
+                <button type="submit" class="btn btn-accent">Schedule</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+requireAuth(); requireAdmin();
+
+let trendChart, categoryChart;
+
+async function loadAnalytics() {
+    const a = await api('/admin/analytics');
+
+    document.getElementById('kpis').innerHTML = `
+        <div class="stat-card"><div class="stat-label">Total Events</div><div class="stat-value">${a.totals.events}</div></div>
+        <div class="stat-card success"><div class="stat-label">Registered Users</div><div class="stat-value">${a.totals.users}</div></div>
+        <div class="stat-card accent"><div class="stat-label">Total Registrations</div><div class="stat-value">${a.totals.registrations}</div></div>
+        <div class="stat-card danger"><div class="stat-label">Attendance Rate</div><div class="stat-value">${a.totals.attendance_rate}%</div></div>
+    `;
+
+    // Trend chart
+    if (trendChart) trendChart.destroy();
+    trendChart = new Chart(document.getElementById('trendChart'), {
+        type: 'line',
+        data: {
+            labels: a.trend.map(t => t.day),
+            datasets: [{ label: 'Registrations', data: a.trend.map(t => t.count),
+                         borderColor: '#1e3a8a', backgroundColor: 'rgba(30,58,138,0.15)', tension: 0.3, fill: true }]
+        },
+        options: { responsive: true }
+    });
+
+    // Category pie
+    if (categoryChart) categoryChart.destroy();
+    categoryChart = new Chart(document.getElementById('categoryChart'), {
+        type: 'doughnut',
+        data: {
+            labels: a.byCategory.map(c => c.category),
+            datasets: [{ data: a.byCategory.map(c => c.count),
+                         backgroundColor: ['#1e3a8a', '#10b981', '#f59e0b', '#a78bfa', '#ef4444'] }]
+        }
+    });
+
+    // Top events
+    document.getElementById('topBody').innerHTML = a.topEvents.map(e => `
+        <tr>
+            <td>${e.title}</td>
+            <td>${e.registered}</td>
+            <td>${e.attended}</td>
+            <td>${e.capacity}</td>
+            <td>${e.capacity ? Math.round((e.registered / e.capacity) * 100) : 0}%</td>
+        </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--muted);">No events yet</td></tr>';
+
+    // Recent
+    document.getElementById('recentBody').innerHTML = a.recentRegs.map(r => `
+        <tr>
+            <td>${r.user_name}</td>
+            <td>${r.email}</td>
+            <td>${r.event_title}</td>
+            <td><code>${r.ticket_code}</code></td>
+            <td>${r.checked_in ? '<span class="badge badge-success">Checked-in</span>' : '<span class="badge badge-info">Pending</span>'}</td>
+            <td>${formatDate(r.created_at)}</td>
+        </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);">No registrations</td></tr>';
+}
+
+async function loadEvents() {
+    const events = await api('/events');
+    document.getElementById('eventsBody').innerHTML = events.map(e => `
+        <tr>
+            <td>${e.title}</td>
+            <td><span class="event-tag">${e.category}</span></td>
+            <td>${formatDate(e.start_time)}</td>
+            <td>${e.registered_count}/${e.capacity}</td>
+            <td><span class="badge badge-${e.status === 'open' ? 'success' : 'warning'}">${e.status}</span></td>
+            <td>
+                <button class="btn btn-sm btn-outline" onclick='editEvent(${JSON.stringify(e)})'>Edit</button>
+                <button class="btn btn-sm btn-danger" onclick="deleteEvent(${e.id})">Delete</button>
+            </td>
+        </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);">No events</td></tr>';
+
+    // Reminder dropdown
+    document.getElementById('rm_event').innerHTML = events.map(e => `<option value="${e.id}">${e.title}</option>`).join('');
+}
+
+async function loadReminders() {
+    const list = await api('/admin/reminders');
+    document.getElementById('remindersBody').innerHTML = list.map(r => `
+        <tr>
+            <td>${r.event_title}</td>
+            <td>${formatDate(r.remind_at)}</td>
+            <td>${r.sent ? '<span class="badge badge-success">Sent</span>' : '<span class="badge badge-info">Pending</span>'}</td>
+            <td>${r.message || '—'}</td>
+            <td><button class="btn btn-sm btn-danger" onclick="deleteReminder(${r.id})">×</button></td>
+        </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--muted);">No reminders scheduled</td></tr>';
+}
+
+function openEventModal() {
+    document.getElementById('eventModalTitle').textContent = 'Create Event';
+    document.getElementById('eventForm').reset();
+    document.getElementById('ev_id').value = '';
+    document.getElementById('eventModal').classList.add('active');
+}
+function editEvent(e) {
+    document.getElementById('eventModalTitle').textContent = 'Edit Event';
+    document.getElementById('ev_id').value = e.id;
+    document.getElementById('ev_title').value = e.title;
+    document.getElementById('ev_desc').value = e.description || '';
+    document.getElementById('ev_cat').value = e.category;
+    document.getElementById('ev_venue').value = e.venue || '';
+    document.getElementById('ev_start').value = (e.start_time || '').replace(' ', 'T').slice(0, 16);
+    document.getElementById('ev_end').value = (e.end_time || '').replace(' ', 'T').slice(0, 16);
+    document.getElementById('ev_cap').value = e.capacity;
+    document.getElementById('ev_org').value = e.organizer || '';
+    document.getElementById('ev_status').value = e.status;
+    document.getElementById('eventModal').classList.add('active');
+}
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+function openReminderModal() { document.getElementById('reminderModal').classList.add('active'); }
+
+document.getElementById('eventForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('ev_id').value;
+    const body = {
+        title: document.getElementById('ev_title').value,
+        description: document.getElementById('ev_desc').value,
+        category: document.getElementById('ev_cat').value,
+        venue: document.getElementById('ev_venue').value,
+        start_time: document.getElementById('ev_start').value.replace('T', ' ') + ':00',
+        end_time: (document.getElementById('ev_end').value || '').replace('T', ' ') + (document.getElementById('ev_end').value ? ':00' : ''),
+        capacity: Number(document.getElementById('ev_cap').value),
+        organizer: document.getElementById('ev_org').value,
+        status: document.getElementById('ev_status').value
+    };
+    if (!body.end_time.trim()) delete body.end_time;
+    try {
+        if (id) await api('/events/' + id, { method: 'PUT', body });
+        else await api('/events', { method: 'POST', body });
+        closeModal('eventModal');
+        showAlert('alert', 'Event saved successfully', 'success');
+        await Promise.all([loadEvents(), loadAnalytics()]);
+    } catch (err) { showAlert('alert', err.message, 'error'); }
+});
+
+document.getElementById('reminderForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = {
+        event_id: Number(document.getElementById('rm_event').value),
+        remind_at: document.getElementById('rm_when').value.replace('T', ' ') + ':00',
+        message: document.getElementById('rm_msg').value
+    };
+    try {
+        await api('/admin/reminders', { method: 'POST', body });
+        closeModal('reminderModal');
+        showAlert('alert', 'Reminder scheduled', 'success');
+        loadReminders();
+    } catch (err) { showAlert('alert', err.message, 'error'); }
+});
+
+async function deleteEvent(id) {
+    if (!confirm('Delete this event? All registrations will be removed.')) return;
+    await api('/events/' + id, { method: 'DELETE' });
+    showAlert('alert', 'Event deleted', 'success');
+    await Promise.all([loadEvents(), loadAnalytics()]);
+}
+async function deleteReminder(id) {
+    if (!confirm('Delete reminder?')) return;
+    await api('/admin/reminders/' + id, { method: 'DELETE' });
+    loadReminders();
+}
+
+(async () => {
+    await loadAnalytics();
+    await loadEvents();
+    await loadReminders();
+})();
+</script>
+</body>
+</html>

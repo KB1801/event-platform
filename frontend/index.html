@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EventHub — Campus Event Management Platform</title>
+<link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<header class="navbar">
+    <a href="/index.html" class="brand">🎟️ EventHub</a>
+    <nav id="main-nav"></nav>
+</header>
+
+<section class="hero">
+    <h1>Discover. Register. Attend.</h1>
+    <p>Your one-stop portal for college fests, workshops, hackathons, and seminars — with QR-based entry, certificates and reminders, all in one place.</p>
+    <div class="actions">
+        <a href="/pages/events.html" class="btn btn-accent">Browse Events</a>
+        <a href="/pages/register.html" class="btn btn-outline" style="background:rgba(255,255,255,0.15);color:white;border-color:rgba(255,255,255,0.4);">Create Account</a>
+    </div>
+</section>
+
+<div class="container">
+    <div class="section">
+        <h2>✨ Why EventHub?</h2>
+        <div class="stat-grid">
+            <div class="stat-card">
+                <div class="stat-label">📋 Event Listing</div>
+                <div style="font-size:14px;color:var(--muted);">Browse fests, workshops, hackathons all in one place.</div>
+            </div>
+            <div class="stat-card success">
+                <div class="stat-label">🎫 QR Tickets</div>
+                <div style="font-size:14px;color:var(--muted);">Get a unique QR ticket for instant entry verification.</div>
+            </div>
+            <div class="stat-card accent">
+                <div class="stat-label">🏆 Certificates</div>
+                <div style="font-size:14px;color:var(--muted);">Auto-generated PDF certificates after attendance.</div>
+            </div>
+            <div class="stat-card danger">
+                <div class="stat-label">🔔 Reminders</div>
+                <div style="font-size:14px;color:var(--muted);">Email reminders so you never miss an event.</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>🔥 Upcoming Events</h2>
+        <div id="upcoming-events" class="event-grid">
+            <div class="loader"><div class="spinner"></div>Loading events…</div>
+        </div>
+    </div>
+</div>
+
+<footer class="footer">
+    EventHub © 2026 — Built with Node.js + SQLite | <a href="/pages/events.html">All Events</a>
+</footer>
+
+<script src="/js/api.js"></script>
+<script>
+async function loadUpcoming() {
+    const grid = document.getElementById('upcoming-events');
+    try {
+        const events = await api('/events?status=open');
+        const upcoming = events.slice(0, 6);
+        if (!upcoming.length) {
+            grid.innerHTML = '<p style="color:var(--muted);">No upcoming events yet.</p>';
+            return;
+        }
+        grid.innerHTML = upcoming.map(e => `
+            <div class="event-card">
+                <div class="event-banner ${e.category}">${categoryIcon(e.category)}</div>
+                <div class="event-body">
+                    <span class="event-tag">${e.category || 'event'}</span>
+                    <h3 class="event-title">${e.title}</h3>
+                    <div class="event-meta">
+                        <div>📅 ${formatDate(e.start_time)}</div>
+                        <div>📍 ${e.venue || 'TBA'}</div>
+                        <div>👥 ${e.registered_count}/${e.capacity} registered</div>
+                    </div>
+                    <div class="event-actions">
+                        <a href="/pages/event-detail.html?id=${e.id}" class="btn btn-primary btn-sm">View Details</a>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    } catch (e) {
+        grid.innerHTML = `<p style="color:var(--danger);">Failed to load: ${e.message}</p>`;
+    }
+}
+loadUpcoming();
+</script>
+</body>
+</html>

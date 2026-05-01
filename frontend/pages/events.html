@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Events — EventHub</title>
+<link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+<header class="navbar">
+    <a href="/index.html" class="brand">🎟️ EventHub</a>
+    <nav id="main-nav"></nav>
+</header>
+
+<div class="container">
+    <h1 class="page-title">📅 All Events</h1>
+    <p class="page-subtitle">Find and register for fests, workshops, hackathons & more.</p>
+
+    <div class="filters">
+        <input type="text" id="searchInput" placeholder="🔍 Search events..." />
+        <select id="categoryFilter">
+            <option value="">All Categories</option>
+            <option value="fest">🎉 Fest</option>
+            <option value="workshop">🛠️ Workshop</option>
+            <option value="hackathon">💻 Hackathon</option>
+            <option value="seminar">🎤 Seminar</option>
+        </select>
+        <select id="statusFilter">
+            <option value="">All Status</option>
+            <option value="open">Open</option>
+            <option value="closed">Closed</option>
+        </select>
+    </div>
+
+    <div id="event-grid" class="event-grid">
+        <div class="loader"><div class="spinner"></div>Loading…</div>
+    </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+let allEvents = [];
+async function loadEvents() {
+    try {
+        allEvents = await api('/events');
+        render();
+    } catch (e) {
+        document.getElementById('event-grid').innerHTML = `<p style="color:var(--danger);">${e.message}</p>`;
+    }
+}
+
+function render() {
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    const cat = document.getElementById('categoryFilter').value;
+    const status = document.getElementById('statusFilter').value;
+    const filtered = allEvents.filter(e =>
+        (!q || (e.title + e.description).toLowerCase().includes(q)) &&
+        (!cat || e.category === cat) &&
+        (!status || e.status === status)
+    );
+    const grid = document.getElementById('event-grid');
+    if (!filtered.length) {
+        grid.innerHTML = '<p style="color:var(--muted);">No events match your filters.</p>';
+        return;
+    }
+    grid.innerHTML = filtered.map(e => `
+        <div class="event-card">
+            <div class="event-banner ${e.category}">${categoryIcon(e.category)}</div>
+            <div class="event-body">
+                <span class="event-tag">${e.category}</span>
+                <h3 class="event-title">${e.title}</h3>
+                <div class="event-meta">
+                    <div>📅 ${formatDate(e.start_time)}</div>
+                    <div>📍 ${e.venue || 'TBA'}</div>
+                    <div>👥 ${e.registered_count}/${e.capacity}
+                        ${e.registered_count >= e.capacity ? '<span class="badge badge-danger">FULL</span>' : ''}
+                        ${e.status !== 'open' ? `<span class="badge badge-warning">${e.status}</span>` : ''}
+                    </div>
+                </div>
+                <div class="event-actions">
+                    <a href="/pages/event-detail.html?id=${e.id}" class="btn btn-primary btn-sm">View & Register</a>
+                </div>
+            </div>
+        </div>
+    `).join('');
+}
+
+['searchInput', 'categoryFilter', 'statusFilter'].forEach(id =>
+    document.getElementById(id).addEventListener('input', render)
+);
+loadEvents();
+</script>
+</body>
+</html>

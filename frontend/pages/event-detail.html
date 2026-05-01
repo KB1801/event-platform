@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Event Detail — EventHub</title>
+<link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+<header class="navbar">
+    <a href="/index.html" class="brand">🎟️ EventHub</a>
+    <nav id="main-nav"></nav>
+</header>
+
+<div class="container" id="content">
+    <div class="loader"><div class="spinner"></div>Loading event…</div>
+</div>
+
+<!-- Modal for QR / ticket -->
+<div class="modal-overlay" id="ticketModal">
+    <div class="modal qr-display">
+        <h3>🎫 Your Ticket</h3>
+        <p>Save this QR code or check your email — show it at entry.</p>
+        <img id="qrImg" alt="QR Code" />
+        <div class="ticket-code" id="ticketCode"></div>
+        <div class="modal-actions">
+            <button class="btn btn-outline" onclick="closeTicket()">Close</button>
+            <a href="/pages/dashboard.html" class="btn btn-primary">Go to My Tickets</a>
+        </div>
+    </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+const id = new URLSearchParams(location.search).get('id');
+async function load() {
+    try {
+        const e = await api('/events/' + id);
+        const isFull = e.registered_count >= e.capacity;
+        document.getElementById('content').innerHTML = `
+            <div id="alert"></div>
+            <div class="event-card" style="max-width:800px;margin:auto;">
+                <div class="event-banner ${e.category}" style="height:200px;font-size:80px;">${categoryIcon(e.category)}</div>
+                <div class="event-body">
+                    <span class="event-tag">${e.category}</span>
+                    <h1 style="margin:8px 0 12px;">${e.title}</h1>
+                    <p style="color:var(--muted);margin-bottom:18px;">${e.description || ''}</p>
+                    <div class="stat-grid" style="margin-bottom:20px;">
+                        <div class="stat-card"><div class="stat-label">📅 When</div><div style="font-size:14px;">${formatDate(e.start_time)}<br/>to ${formatDate(e.end_time)}</div></div>
+                        <div class="stat-card success"><div class="stat-label">📍 Where</div><div style="font-size:14px;">${e.venue || 'TBA'}</div></div>
+                        <div class="stat-card accent"><div class="stat-label">👥 Capacity</div><div style="font-size:18px;font-weight:600;">${e.registered_count} / ${e.capacity}</div></div>
+                        <div class="stat-card"><div class="stat-label">🏛️ Organizer</div><div style="font-size:14px;">${e.organizer || '—'}</div></div>
+                    </div>
+                    <button id="registerBtn" class="btn btn-primary"
+                        ${(isFull || e.status !== 'open') ? 'disabled' : ''}>
+                        ${isFull ? 'Event Full' : (e.status !== 'open' ? 'Registration Closed' : '✅ Register Now')}
+                    </button>
+                    <a href="/pages/events.html" class="btn btn-outline" style="margin-left:10px;">← Back</a>
+                </div>
+            </div>
+        `;
+        document.getElementById('registerBtn').addEventListener('click', registerForEvent);
+    } catch (err) {
+        document.getElementById('content').innerHTML = `<p style="color:var(--danger);">${err.message}</p>`;
+    }
+}
+
+async function registerForEvent() {
+    if (!Auth.isLoggedIn()) {
+        alert('Please login first');
+        location.href = '/pages/login.html';
+        return;
+    }
+    try {
+        const r = await api('/registrations/' + id, { method: 'POST' });
+        document.getElementById('qrImg').src = r.qr;
+        document.getElementById('ticketCode').textContent = r.ticket_code;
+        document.getElementById('ticketModal').classList.add('active');
+    } catch (err) {
+        showAlert('alert', err.message, 'error');
+    }
+}
+function closeTicket() {
+    document.getElementById('ticketModal').classList.remove('active');
+    load();
+}
+load();
+</script>
+</body>
+</html>

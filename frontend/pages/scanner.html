@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QR Scanner — EventHub</title>
+<link rel="stylesheet" href="/css/style.css" />
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+<body>
+<header class="navbar">
+    <a href="/index.html" class="brand">🎟️ EventHub</a>
+    <nav id="main-nav"></nav>
+</header>
+
+<div class="container">
+    <h1 class="page-title">📷 QR Ticket Scanner</h1>
+    <p class="page-subtitle">Scan participant QR codes to verify attendance and check them in.</p>
+
+    <div id="qr-scanner-container"></div>
+
+    <div style="text-align:center;margin-top:20px;">
+        <button class="btn btn-primary" id="startBtn">▶ Start Scanner</button>
+        <button class="btn btn-outline" id="stopBtn" disabled>⏹ Stop</button>
+    </div>
+
+    <div id="scanResult"></div>
+
+    <div class="section" style="margin-top:30px;">
+        <h2>Manual Check-in</h2>
+        <div class="form-card" style="margin:0;max-width:none;">
+            <div class="form-group">
+                <label>Ticket Code</label>
+                <input id="manualTicket" placeholder="e.g. TKT-A1B2C3D4" />
+            </div>
+            <button class="btn btn-success" onclick="manualCheckin()">✓ Verify & Check In</button>
+        </div>
+    </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+requireAuth(); requireAdmin();
+
+let scanner = null;
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+
+startBtn.addEventListener('click', async () => {
+    scanner = new Html5Qrcode('qr-scanner-container');
+    try {
+        await scanner.start(
+            { facingMode: 'environment' },
+            { fps: 10, qrbox: 250 },
+            handleScan,
+            () => {} // ignore errors
+        );
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+    } catch (e) {
+        showResult('Could not start camera: ' + e.message, false);
+    }
+});
+
+stopBtn.addEventListener('click', async () => {
+    if (scanner) {
+        await scanner.stop();
+        scanner.clear();
+        scanner = null;
+    }
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+});
+
+let lastTicket = null;
+async function handleScan(text) {
+    let ticket;
+    try {
+        const data = JSON.parse(text);
+        ticket = data.ticket;
+    } catch {
+        ticket = text; // raw code
+    }
+    if (ticket === lastTicket) return; // debounce
+    lastTicket = ticket;
+    setTimeout(() => { lastTicket = null; }, 3000);
+    await verifyTicket(ticket);
+}
+
+async function manualCheckin() {
+    const code = document.getElementById('manualTicket').value.trim();
+    if (!code) return;
+    await verifyTicket(code);
+}
+
+async function verifyTicket(code) {
+    try {
+        const r = await api('/registrations/checkin', { method: 'POST', body: { ticket_code: code } });
+        const reg = r.registration;
+        const ok = r.status === 'success';
+        showResult(`
+            <h3>${ok ? '✅ ' + r.message : '⚠️ ' + r.message}</h3>
+            <p><b>Name:</b> ${reg.user_name}</p>
+            <p><b>Email:</b> ${reg.email}</p>
+            <p><b>Event:</b> ${reg.event_title}</p>
+            <p><b>Ticket:</b> <code>${reg.ticket_code}</code></p>
+        `, ok);
+    } catch (e) {
+        showResult(`❌ ${e.message}`, false);
+    }
+}
+
+function showResult(html, ok) {
+    document.getElementById('scanResult').innerHTML =
+        `<div class="scan-result ${ok ? 'ok' : 'err'}">${html}</div>`;
+}
+</script>
+</body>
+</html>
